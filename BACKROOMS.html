@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nível 0 - O Motor e a Aura</title>
+    <style>
+        body { margin:0; overflow:hidden; background:#141205; font-family:monospace; user-select:none; touch-action:none; }
+
+        #vhs-overlay {
+            position:absolute; top:0; left:0; width:100%; height:100%;
+            background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.28) 50%),
+                        linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06));
+            background-size: 100% 3px, 3px 100%;
+            pointer-events:none; z-index:5; opacity:0.6;
+            transition: opacity 0.3s;
+        }
+
+        #crosshair {
+            position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+            width:3px; height:3px; background:rgba(209,199,139,0.35);
+            border-radius:50%; z-index:6; pointer-events:none; display:none;
+        }
+
+        #hud-status {
+            position:absolute; bottom:20px; left:20px; z-index:6;
+            color:#6b612c; font-size:0.75rem; pointer-events:none;
+            text-shadow:1px 1px 2px #000; line-height:1.5; display:none;
+        }
+
+        #prompt-porta {
+            position:absolute; top:55%; left:50%; transform:translateX(-50%);
+            color:rgba(255,50,30,0.85); font-size:0.72rem; z-index:6;
+            pointer-events:none; display:none; text-align:center;
+            text-shadow:0 0 12px rgba(255,0,0,0.5); letter-spacing:2px;
+        }
+
+        .fullscreen-menu {
+            position:absolute; top:0; left:0; width:100%; height:100%;
+            background:rgba(12,11,8,0.97);
+            display:flex; justify-content:center; align-items:center;
+            flex-direction:column; z-index:100;
+        }
+        .fullscreen-menu h1 {
+            text-transform:uppercase; letter-spacing:4px; font-weight:bold;
+            font-size:clamp(1.5rem,5vw,2.8rem); margin-bottom:30px; color:#d1c78b;
+            text-shadow:0 0 20px rgba(209,199,139,0.4); text-align:center;
+        }
+        .botoes-iniciais { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+
+        button {
+            padding:15px 30px; font-size:1rem; font-weight:bold; cursor:pointer;
+            border:2px solid #d1c78b; background:#2b2713; color:#d1c78b;
+            text-transform:uppercase; transition:all 0.2s; font-family:monospace;
+        }
+        button:hover { background:#d1c78b; color:#2b2713; box-shadow:0 0 15px rgba(209,199,139,0.5); }
+
+        #painel-dev {
+            display:none; position:absolute; top:10px; right:10px; width:310px;
+            background:rgba(12,12,10,0.97); color:#eee; padding:14px;
+            border:1px solid #544d21; z-index:150; max-height:95vh;
+            overflow-y:auto; box-shadow:0 0 25px rgba(0,0,0,0.9);
+        }
+        #painel-dev h2 {
+            margin-top:0; color:#d1c78b; text-align:center;
+            border-bottom:1px solid #544d21; padding-bottom:8px; font-size:1rem;
+        }
+        .dev-section {
+            border:1px solid #3a3415; padding:8px; margin-bottom:10px;
+            background:rgba(0,0,0,0.3);
+        }
+        .dev-section-title {
+            color:#d1c78b; font-size:0.72rem; font-weight:bold;
+            display:block; margin-bottom:6px; letter-spacing:1px;
+        }
+        .dev-group { margin-bottom:6px; }
+        .dev-group label { display:block; margin-bottom:2px; font-size:0.7rem; color:#b5af82; }
+        .dev-group input[type="color"] { width:100%; height:26px; border:none; cursor:pointer; background:none; }
+        .dev-group input[type="range"] { width:100%; cursor:pointer; }
+        .btn-dev {
+            width:100%; background:#2b2713; color:#d1c78b; border:1px solid #d1c78b;
+            padding:10px; font-weight:bold; cursor:pointer; margin-top:5px;
+            font-family:monospace; text-transform:uppercase; font-size:0.8rem;
+        }
+        .btn-dev:hover { background:#d1c78b; color:#2b2713; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+</head>
+<body>
+
+<div id="vhs-overlay"></div>
+<div id="crosshair"></div>
+
+<div id="hud-status">
+    <div>SINAL DE RÁDIO: ████████ (INCOMPREENSÍVEL)</div>
+    <div>GPS / BÚSSOLA: SINAL NÃO ENCONTRADO</div>
+    <div>CO2: <span id="co2-display">0.0410</span>%</div>
+    <div id="alerta-fluido" style="color:#ff4444; display:none; font-weight:bold;">⚠ FLUIDO DE CARPETE DETECTADO</div>
+</div>
+
+<div id="prompt-porta">⚠ ANOMALIA ESTRUTURAL ⚠</div>
+
+<div id="menu-inicial" class="fullscreen-menu">
+    <h1>O Colapso Estético</h1>
+    <p style="color:#6b612c; margin-bottom:20px; font-size:0.75rem; text-align:center; max-width:85%;">ÁREA: ~600.000.000 MI² · CLASSE 1 · ENTIDADES: MÍNIMAS</p>
+    <div class="botoes-iniciais">
+        <button id="btn-jogar">Entrar no Lobby</button>
+        <button id="btn-dev">Aura Engine</button>
+    </div>
+</div>
+
+<div id="tela-pausa" class="fullscreen-menu" style="display:none; background:rgba(0,0,0,0.88);">
+    <h1>NÃO HÁ ESCAPATÓRIA</h1>
+    <div class="botoes-iniciais">
+        <button id="btn-continuar">Voltar pro Pesadelo</button>
+        <button id="btn-menu">Menu Principal</button>
+    </div>
+</div>
+
+<div id="painel-dev" onmousedown="event.stopPropagation()" onclick="event.stopPropagation()" onmouseup="event.stopPropagation()">
+    <h2>AURA ENGINE v4.0</h2>
+
+    <div class="dev-section">
+        <span class="dev-section-title">▸ GEOMETRIA DO LABIRINTO</span>
+        <div class="dev-group">
+            <label>Tamanho da Célula (m) <span id="v-cell">12</span></label>
+            <input type="range" id="cellSize" min="8" max="24" step="2" value="12"
+                oninput="document.getElementById('v-cell').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>Abertura Extra (menos paredes) <span id="v-open">0.18</span></label>
+            <input type="range" id="extraOpen" min="0" max="0.5" step="0.02" value="0.18"
+                oninput="document.getElementById('v-open').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>Chance de Porta <span id="v-door">0.25</span></label>
+            <input type="range" id="doorChance" min="0" max="0.8" step="0.05" value="0.25"
+                oninput="document.getElementById('v-door').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>Portas Escuras <span id="v-dark">0.04</span></label>
+            <input type="range" id="darkDoorChance" min="0" max="0.2" step="0.01" value="0.04"
+                oninput="document.getElementById('v-dark').innerText=this.value">
+        </div>
+        <button class="btn-dev" id="btn-rebuild" style="background:#4a4118; border-color:#a09040;">⟳ RECONSTRUIR MUNDO</button>
+    </div>
+
+    <div class="dev-section">
+        <span class="dev-section-title">▸ FILTROS VISUAIS</span>
+        <div class="dev-group"><label>Cor Teto:</label><input type="color" id="corTeto" value="#ffffff"></div>
+        <div class="dev-group"><label>Cor Parede:</label><input type="color" id="corParede" value="#ffffff"></div>
+        <div class="dev-group"><label>Cor Chão:</label><input type="color" id="corChao" value="#ffffff"></div>
+        <div class="dev-group"><label>Cor Neblina:</label><input type="color" id="fogColor" value="#2b2713"></div>
+    </div>
+
+    <div class="dev-section">
+        <span class="dev-section-title">▸ ILUMINAÇÃO E ATMOSFERA</span>
+        <div class="dev-group">
+            <label>Neblina <span id="v-fog">0.018</span></label>
+            <input type="range" id="fogDensity" min="0" max="0.08" step="0.001" value="0.018"
+                oninput="document.getElementById('v-fog').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>Luz Ambiente <span id="v-amb">0.2</span></label>
+            <input type="range" id="luzAmb" min="0" max="2" step="0.1" value="0.2"
+                oninput="document.getElementById('v-amb').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>Luminárias <span id="v-lum">1.0</span></label>
+            <input type="range" id="luzLum" min="0" max="3" step="0.1" value="1.0"
+                oninput="document.getElementById('v-lum').innerText=this.value">
+        </div>
+        <div class="dev-group">
+            <label>VHS <span id="v-vhs">0.6</span></label>
+            <input type="range" id="vhsSlider" min="0" max="1" step="0.1" value="0.6"
+                oninput="document.getElementById('v-vhs').innerText=this.value">
+        </div>
+    </div>
+
+    <button class="btn-dev" id="btn-testar" style="background:#d1c78b; color:#000; border-color:#fff; margin-top:8px;">▶ TESTAR LABIRINTO</button>
+    <p style="font-size:0.6rem; text-align:center; color:#555; margin-top:8px;">ESC = liberar mouse</p>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 1 — TEXTURAS PROCEDURAIS
+// ══════════════════════════════════════════════════════════════
+
+function gerarCarpete() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#6b612c'; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 14000; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(78,70,23,0.8)' : 'rgba(115,105,38,0.8)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    // Manchas de umidade sutis
+    for (let i = 0; i < 8; i++) {
+        const gx = Math.random() * 256, gy = Math.random() * 256;
+        ctx.fillStyle = 'rgba(50,45,15,0.15)';
+        ctx.beginPath(); ctx.arc(gx, gy, 10 + Math.random() * 20, 0, Math.PI * 2); ctx.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60, 60);
+    return t;
+}
+
+function gerarParede() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d6c865'; ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(145,125,35,0.25)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 256; i += 16) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+    }
+    // Sujeira leve
+    for (let i = 0; i < 2500; i++) {
+        ctx.fillStyle = `rgba(${100 + Math.random() * 60},${90 + Math.random() * 50},${20 + Math.random() * 30},0.06)`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 1);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
+    return t;
+}
+
+function gerarTeto() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d4cfb6'; ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#b5b198'; ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, 256, 256);
+    for (let i = 0; i < 3000; i++) {
+        ctx.fillStyle = 'rgba(0,0,0,0.06)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(200, 200);
+    return t;
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 2 — ESTADO GLOBAL
+// ══════════════════════════════════════════════════════════════
+
+let scene, camera, renderer, controls;
+let audioCtx, oscillator, gainNode, biquadFilter;
+let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+let prevTime = performance.now();
+const velocity = new THREE.Vector3();
+const direction = new THREE.Vector3();
+
+let matTeto, matParede, matChao, matFrame, matPortaEscuraBase;
+let luzAmbienteRef;
+
+let todasAsLuminarias = [];
+let poolDeLuzesReais = [];
+let baseLightIntensity = 1.0;
+let modoDevAtivo = false;
+let wallBoxes = [];
+let objetosDinamicos = [];
+let portasEscuras = [];
+
+let co2Nivel = 0.041;
+let frameCount = 0;
+
+const MAP_SIZE = 144;
+const WALL_HEIGHT = 4.0;
+const DOOR_WIDTH = 2.2;
+const DOOR_HEIGHT = 3.2;
+
+const menuInicial = document.getElementById('menu-inicial');
+const painelDev   = document.getElementById('painel-dev');
+const telaPausa   = document.getElementById('tela-pausa');
+const hudStatus   = document.getElementById('hud-status');
+const crosshair   = document.getElementById('crosshair');
+const promptPorta = document.getElementById('prompt-porta');
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 3 — ÁUDIO
+// ══════════════════════════════════════════════════════════════
+
+function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    oscillator = audioCtx.createOscillator();
+    oscillator.type = 'sawtooth';
+    oscillator.frequency.value = 60;
+    biquadFilter = audioCtx.createBiquadFilter();
+    biquadFilter.type = 'lowpass';
+    biquadFilter.frequency.value = 350;
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0.07;
+    oscillator.connect(biquadFilter);
+    biquadFilter.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscillator.start();
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 4 — GERAÇÃO DO LABIRINTO (DFS + SALAS)
+// ══════════════════════════════════════════════════════════════
+
+function gerarLabirinto(rows, cols) {
+    // Cria grid de células
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+        grid[r] = [];
+        for (let c = 0; c < cols; c++) {
+            grid[r][c] = { visited: false, conn: {} };
+        }
+    }
+
+    // DFS iterativo a partir do centro (garante que TUDO é alcançável)
+    const startR = Math.floor(rows / 2);
+    const startC = Math.floor(cols / 2);
+    grid[startR][startC].visited = true;
+    const stack = [[startR, startC]];
+    const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+    while (stack.length > 0) {
+        const [r, c] = stack[stack.length - 1];
+        const unvisited = [];
+        for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !grid[nr][nc].visited) {
+                unvisited.push([nr, nc]);
+            }
+        }
+        if (unvisited.length === 0) {
+            stack.pop();
+        } else {
+            const [nr, nc] = unvisited[Math.floor(Math.random() * unvisited.length)];
+            grid[r][c].conn[nr + ',' + nc] = true;
+            grid[nr][nc].conn[r + ',' + c] = true;
+            grid[nr][nc].visited = true;
+            stack.push([nr, nc]);
+        }
+    }
+    return grid;
+}
+
+// Limpa área de spawn (3x3 aberta ao redor do centro)
+function limparSpawn(grid, rows, cols) {
+    const cr = Math.floor(rows / 2), cc = Math.floor(cols / 2);
+    const rad = 1;
+    for (let r = cr - rad; r <= cr + rad; r++) {
+        for (let c = cc - rad; c <= cc + rad; c++) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+            for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= cr - rad && nr <= cr + rad && nc >= cc - rad && nc <= cc + rad
+                    && nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                    grid[r][c].conn[nr + ',' + nc] = true;
+                    grid[nr][nc].conn[r + ',' + c] = true;
+                }
+            }
+        }
+    }
+}
+
+// Cria salas 2x2 e 3x3 removendo paredes internas
+function criarSalas(grid, rows, cols, count) {
+    const rooms = [];
+    for (let i = 0; i < count; i++) {
+        const size = Math.random() > 0.6 ? 3 : 2;
+        const r = 1 + Math.floor(Math.random() * (rows - size - 2));
+        const c = 1 + Math.floor(Math.random() * (cols - size - 2));
+        for (let dr = 0; dr < size; dr++) {
+            for (let dc = 0; dc < size; dc++) {
+                if (dc < size - 1) {
+                    grid[r + dr][c + dc].conn[(r + dr) + ',' + (c + dc + 1)] = true;
+                    grid[r + dr][c + dc + 1].conn[(r + dr) + ',' + (c + dc)] = true;
+                }
+                if (dr < size - 1) {
+                    grid[r + dr][c + dc].conn[(r + dr + 1) + ',' + (c + dc)] = true;
+                    grid[r + dr + 1][c + dc].conn[(r + dr) + ',' + (c + dc)] = true;
+                }
+            }
+        }
+        rooms.push({ r, c, size });
+    }
+    return rooms;
+}
+
+// Abre passagens extras pra criar áreas mais abertas (loops no labirinto)
+function abrirExtras(grid, rows, cols, prob) {
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            for (const [dr, dc] of [[0, 1], [1, 0]]) {
+                const nr = r + dr, nc = c + dc;
+                if (nr < rows && nc < cols && !grid[r][c].conn[nr + ',' + nc] && Math.random() < prob) {
+                    grid[r][c].conn[nr + ',' + nc] = true;
+                    grid[nr][nc].conn[r + ',' + c] = true;
+                }
+            }
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 5 — CONSTRUÇÃO DO MUNDO
+// ══════════════════════════════════════════════════════════════
+
+function reconstruirMundo() {
+    if (!scene) return;
+
+    // Limpar tudo que é dinâmico
+    for (const o of objetosDinamicos) scene.remove(o);
+    objetosDinamicos = [];
+    wallBoxes = [];
+    todasAsLuminarias = [];
+    portasEscuras = [];
+
+    // Ler config do painel dev
+    const cellSize = parseInt(document.getElementById('cellSize').value);
+    const extraOpen = parseFloat(document.getElementById('extraOpen').value);
+    const pDoor = parseFloat(document.getElementById('doorChance').value);
+    const pDark = parseFloat(document.getElementById('darkDoorChance').value);
+
+    const rows = Math.floor(2 * MAP_SIZE / cellSize);
+    const cols = rows;
+    const thick = 1.2;
+    const sideWidth = (cellSize - DOOR_WIDTH) / 2;
+    const lintelH = WALL_HEIGHT - DOOR_HEIGHT;
+
+    // === GERAR LABIRINTO ===
+    const grid = gerarLabirinto(rows, cols);
+    limparSpawn(grid, rows, cols);
+    const rooms = criarSalas(grid, rows, cols, Math.max(4, Math.floor(rows * cols / 35)));
+    abrirExtras(grid, rows, cols, extraOpen);
+
+    // Centro do spawn (célula central do grid)
+    const spawnCR = Math.floor(rows / 2), spawnCC = Math.floor(cols / 2);
+    const spawnRad = 2; // raio de exclusão — nenhuma geometria nessa zona
+
+    // Checa se AMBAS as células de uma borda estão na zona de spawn
+    function isSpawnEdge(r1, c1, r2, c2) {
+        return r1 >= spawnCR - spawnRad && r1 <= spawnCR + spawnRad
+            && c1 >= spawnCC - spawnRad && c1 <= spawnCC + spawnRad
+            && r2 >= spawnCR - spawnRad && r2 <= spawnCR + spawnRad
+            && c2 >= spawnCC - spawnRad && c2 <= spawnCC + spawnRad;
+    }
+
+    // Checagem rápida de se uma célula faz parte de uma sala
+    function isInRoom(r, c) {
+        for (const rm of rooms) {
+            if (r >= rm.r && r < rm.r + rm.size && c >= rm.c && c < rm.c + rm.size) return true;
+        }
+        return false;
+    }
+
+    // === GEOMETRIAS REUTILIZÁVEIS ===
+    const geoWallH   = new THREE.BoxGeometry(cellSize, WALL_HEIGHT, thick);
+    const geoWallV   = new THREE.BoxGeometry(thick, WALL_HEIGHT, cellSize);
+    const geoSideH   = new THREE.BoxGeometry(sideWidth, WALL_HEIGHT, thick);
+    const geoSideV   = new THREE.BoxGeometry(thick, WALL_HEIGHT, sideWidth);
+    const geoLintelH = new THREE.BoxGeometry(DOOR_WIDTH, lintelH, thick + 0.1);
+    const geoLintelV = new THREE.BoxGeometry(thick + 0.1, lintelH, DOOR_WIDTH);
+    const geoPost    = new THREE.BoxGeometry(0.12, DOOR_HEIGHT, 0.12);
+    const geoDoorH   = new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.06);
+    const geoDoorV   = new THREE.PlaneGeometry(DOOR_WIDTH - 0.06, DOOR_HEIGHT - 0.06);
+    const geoLuz     = new THREE.PlaneGeometry(2.8, 0.7);
+
+    // Helper: adicionar mesh à cena
+    function add(geo, mat, x, y, z, ry) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        if (ry) m.rotation.y = ry;
+        scene.add(m);
+        objetosDinamicos.push(m);
+        return m;
+    }
+    function addWall(geo, mat, x, y, z, ry) {
+        const m = add(geo, mat, x, y, z, ry);
+        wallBoxes.push({ box: new THREE.Box3().setFromObject(m), x: m.position.x, z: m.position.z });
+        return m;
+    }
+
+    // Coordenadas do mundo
+    function cellX(c) { return c * cellSize - MAP_SIZE + cellSize / 2; }
+    function cellZ(r) { return r * cellSize - MAP_SIZE + cellSize / 2; }
+    function edgeX(c) { return c * cellSize - MAP_SIZE; }
+    function edgeZ(r) { return r * cellSize - MAP_SIZE; }
+
+    // ——— PAREDES HORIZONTAIS (entre row r e row r+1) ———
+    for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols; c++) {
+            const connected = grid[r][c].conn[(r + 1) + ',' + c];
+            const wx = cellX(c);
+            const wz = edgeZ(r + 1);
+
+            if (!connected) {
+                // Parede sólida (pula zona de spawn)
+                if (!isSpawnEdge(r, c, r + 1, c))
+                    addWall(geoWallH, matParede, wx, WALL_HEIGHT / 2, wz);
+            } else if (isSpawnEdge(r, c, r + 1, c)) {
+                // Zona de spawn: passagem 100% limpa, sem geometria
+            } else {
+                // Passagem — decidir se tem porta
+                const nearRoom = isInRoom(r, c) || isInRoom(r + 1, c);
+                const chanceDoor = nearRoom ? Math.min(pDoor * 2.5, 0.85) : pDoor;
+                const roll = Math.random();
+
+                if (roll < chanceDoor + pDark) {
+                    const isDark = roll >= chanceDoor;
+
+                    // Duas paredes laterais criando a abertura da porta
+                    addWall(geoSideH, matParede,
+                        wx - cellSize / 2 + sideWidth / 2, WALL_HEIGHT / 2, wz);
+                    addWall(geoSideH, matParede,
+                        wx + cellSize / 2 - sideWidth / 2, WALL_HEIGHT / 2, wz);
+
+                    // Verga acima da porta (mesma cor da parede)
+                    add(geoLintelH, matParede, wx, DOOR_HEIGHT + lintelH / 2, wz);
+
+                    // Postes do frame
+                    add(geoPost, matFrame, wx - DOOR_WIDTH / 2, DOOR_HEIGHT / 2, wz);
+                    add(geoPost, matFrame, wx + DOOR_WIDTH / 2, DOOR_HEIGHT / 2, wz);
+
+                    // Porta escura?
+                    if (isDark) {
+                        const darkMat = matPortaEscuraBase.clone();
+                        const dm = add(geoDoorH, darkMat, wx, DOOR_HEIGHT / 2, wz);
+                        portasEscuras.push({ x: wx, z: wz, mesh: dm });
+                    }
+                }
+                // else: passagem aberta, sem geometria
+            }
+        }
+    }
+
+    // ——— PAREDES VERTICAIS (entre col c e col c+1) ———
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+            const connected = grid[r][c].conn[r + ',' + (c + 1)];
+            const wx = edgeX(c + 1);
+            const wz = cellZ(r);
+
+            if (!connected) {
+                if (!isSpawnEdge(r, c, r, c + 1))
+                    addWall(geoWallV, matParede, wx, WALL_HEIGHT / 2, wz);
+            } else if (isSpawnEdge(r, c, r, c + 1)) {
+                // Zona de spawn: passagem limpa
+            } else {
+                const nearRoom = isInRoom(r, c) || isInRoom(r, c + 1);
+                const chanceDoor = nearRoom ? Math.min(pDoor * 2.5, 0.85) : pDoor;
+                const roll = Math.random();
+
+                if (roll < chanceDoor + pDark) {
+                    const isDark = roll >= chanceDoor;
+
+                    addWall(geoSideV, matParede,
+                        wx, WALL_HEIGHT / 2, wz - cellSize / 2 + sideWidth / 2);
+                    addWall(geoSideV, matParede,
+                        wx, WALL_HEIGHT / 2, wz + cellSize / 2 - sideWidth / 2);
+
+                    add(geoLintelV, matParede, wx, DOOR_HEIGHT + lintelH / 2, wz);
+                    add(geoPost, matFrame, wx, DOOR_HEIGHT / 2, wz - DOOR_WIDTH / 2);
+                    add(geoPost, matFrame, wx, DOOR_HEIGHT / 2, wz + DOOR_WIDTH / 2);
+
+                    if (isDark) {
+                        const darkMat = matPortaEscuraBase.clone();
+                        const dm = add(geoDoorV, darkMat, wx, DOOR_HEIGHT / 2, wz, Math.PI / 2);
+                        portasEscuras.push({ x: wx, z: wz, mesh: dm });
+                    }
+                }
+            }
+        }
+    }
+
+    // ——— PAREDES DE BORDA DO MAPA ———
+    for (let c = 0; c < cols; c++) {
+        addWall(geoWallH, matParede, cellX(c), WALL_HEIGHT / 2, -MAP_SIZE);
+        addWall(geoWallH, matParede, cellX(c), WALL_HEIGHT / 2, rows * cellSize - MAP_SIZE);
+    }
+    for (let r = 0; r < rows; r++) {
+        addWall(geoWallV, matParede, -MAP_SIZE, WALL_HEIGHT / 2, cellZ(r));
+        addWall(geoWallV, matParede, cols * cellSize - MAP_SIZE, WALL_HEIGHT / 2, cellZ(r));
+    }
+
+    // ——— LUMINÁRIAS (uma por célula) ———
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const matPlaca = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+            const placa = add(geoLuz, matPlaca, cellX(c), 3.98, cellZ(r));
+            placa.rotation.x = Math.PI / 2;
+            todasAsLuminarias.push({
+                x: cellX(c), z: cellZ(r), mesh: placa,
+                quebrada: Math.random() > 0.87
+            });
+        }
+    }
+
+    // Reset pool de luzes reais
+    for (const l of poolDeLuzesReais) {
+        l.light.position.set(0, -10, 0);
+        l.assignedPanel = null;
+    }
+
+    console.log(`[AURA] Mundo reconstruído: ${rows}x${cols} cells, ${wallBoxes.length} walls, ${portasEscuras.length} dark doors, ${todasAsLuminarias.length} lights`);
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 6 — INICIALIZAÇÃO 3D
+// ══════════════════════════════════════════════════════════════
+
+function init3D() {
+    scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2('#2b2713', 0.018);
+    scene.background = new THREE.Color('#2b2713');
+
+    camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+    camera.position.set(6, 1.6, 6); // Centro da célula central (safe spawn)
+
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    controls = new THREE.PointerLockControls(camera, document.body);
+
+    controls.addEventListener('lock', () => {
+        menuInicial.style.display = 'none';
+        telaPausa.style.display = 'none';
+        hudStatus.style.display = 'block';
+        crosshair.style.display = 'block';
+        if (modoDevAtivo) painelDev.style.display = 'none';
+        if (!audioCtx) initAudio();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    });
+
+    controls.addEventListener('unlock', () => {
+        crosshair.style.display = 'none';
+        promptPorta.style.display = 'none';
+        if (modoDevAtivo) painelDev.style.display = 'block';
+        else { telaPausa.style.display = 'flex'; hudStatus.style.display = 'none'; }
+    });
+
+    // === MATERIAIS ===
+    matChao   = new THREE.MeshStandardMaterial({ map: gerarCarpete(), color: 0xffffff, roughness: 1 });
+    matParede = new THREE.MeshStandardMaterial({ map: gerarParede(), color: 0xffffff, roughness: 0.9 });
+    matTeto   = new THREE.MeshStandardMaterial({ map: gerarTeto(), color: 0xffffff, roughness: 1 });
+    matFrame  = new THREE.MeshStandardMaterial({ color: 0x6a655a, roughness: 0.45, metalness: 0.25 });
+    matPortaEscuraBase = new THREE.MeshStandardMaterial({
+        color: 0x080604, emissive: 0x0a0400,
+        roughness: 0.2, metalness: 0.35, side: THREE.DoubleSide
+    });
+
+    // === CHÃO E TETO ===
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), matChao);
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), matTeto);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = WALL_HEIGHT;
+    scene.add(ceil);
+
+    // === POOL DE LUZES (15 PointLights que teleportam pras mais próximas) ===
+    for (let i = 0; i < 15; i++) {
+        const l = new THREE.PointLight(0xffffcc, baseLightIntensity, 18, 1.6);
+        l.position.set(0, -10, 0);
+        scene.add(l);
+        poolDeLuzesReais.push({ light: l, assignedPanel: null });
+    }
+
+    luzAmbienteRef = new THREE.AmbientLight(0xffffff, 0.2);
+    scene.add(luzAmbienteRef);
+
+    // === CONSTRUIR MUNDO INICIAL ===
+    reconstruirMundo();
+
+    // === CONTROLES ===
+    document.addEventListener('keydown', e => {
+        switch (e.code) {
+            case 'KeyW': case 'ArrowUp':    moveForward  = true; break;
+            case 'KeyS': case 'ArrowDown':  moveBackward = true; break;
+            case 'KeyA': case 'ArrowLeft':  moveLeft     = true; break;
+            case 'KeyD': case 'ArrowRight': moveRight    = true; break;
+        }
+    });
+    document.addEventListener('keyup', e => {
+        switch (e.code) {
+            case 'KeyW': case 'ArrowUp':    moveForward  = false; break;
+            case 'KeyS': case 'ArrowDown':  moveBackward = false; break;
+            case 'KeyA': case 'ArrowLeft':  moveLeft     = false; break;
+            case 'KeyD': case 'ArrowRight': moveRight    = false; break;
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+    });
+
+    // === BOTÕES ===
+    document.getElementById('btn-jogar').addEventListener('click', () => {
+        modoDevAtivo = false; painelDev.style.display = 'none'; controls.lock();
+    });
+    document.getElementById('btn-dev').addEventListener('click', () => {
+        modoDevAtivo = true; menuInicial.style.display = 'none'; painelDev.style.display = 'block';
+    });
+    document.getElementById('btn-continuar').addEventListener('click', () => controls.lock());
+    document.getElementById('btn-menu').addEventListener('click', () => {
+        telaPausa.style.display = 'none'; menuInicial.style.display = 'flex';
+    });
+    document.getElementById('btn-testar').addEventListener('click', () => { modoDevAtivo = true; controls.lock(); });
+    document.getElementById('btn-rebuild').addEventListener('click', () => {
+        const cs = parseInt(document.getElementById('cellSize').value);
+        const rws = Math.floor(2 * MAP_SIZE / cs);
+        const ctr = Math.floor(rws / 2) * cs - MAP_SIZE + cs / 2;
+        camera.position.set(ctr, 1.6, ctr);
+        velocity.set(0, 0, 0);
+        reconstruirMundo();
+    });
+
+    // === PAINEL DEV — CONTROLES VISUAIS EM TEMPO REAL ===
+    document.getElementById('corTeto').addEventListener('input', e => matTeto.color.set(e.target.value));
+    document.getElementById('corParede').addEventListener('input', e => matParede.color.set(e.target.value));
+    document.getElementById('corChao').addEventListener('input', e => matChao.color.set(e.target.value));
+    document.getElementById('fogColor').addEventListener('input', e => {
+        scene.fog.color.set(e.target.value); scene.background.set(e.target.value);
+    });
+    document.getElementById('fogDensity').addEventListener('input', e => scene.fog.density = parseFloat(e.target.value));
+    document.getElementById('luzAmb').addEventListener('input', e => luzAmbienteRef.intensity = parseFloat(e.target.value));
+    document.getElementById('luzLum').addEventListener('input', e => baseLightIntensity = parseFloat(e.target.value));
+    document.getElementById('vhsSlider').addEventListener('input', e => {
+        document.getElementById('vhs-overlay').style.opacity = e.target.value;
+    });
+
+    // === INICIAR GAME LOOP ===
+    animate();
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 7 — GAME LOOP
+// ══════════════════════════════════════════════════════════════
+
+function animate() {
+    requestAnimationFrame(animate);
+    const time = performance.now();
+    const delta = Math.min((time - prevTime) / 1000, 0.1); // Clamp pra evitar teleporte no 1o frame
+
+    if (controls && controls.isLocked) {
+        const posAnterior = camera.position.clone();
+
+        // Direção da câmera (sempre atualizada, sem depender de matrix stale)
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        camDir.y = 0;
+        if (camDir.lengthSq() > 0.0001) camDir.normalize();
+        const camRight = new THREE.Vector3(-camDir.z, 0, camDir.x);
+
+        // Fricção
+        velocity.x -= velocity.x * 10 * delta;
+        velocity.z -= velocity.z * 10 * delta;
+
+        // Aceleração
+        direction.z = Number(moveForward) - Number(moveBackward);
+        direction.x = Number(moveRight) - Number(moveLeft);
+        direction.normalize();
+        if (moveForward || moveBackward) velocity.z -= direction.z * 40 * delta;
+        if (moveLeft || moveRight)       velocity.x -= direction.x * 40 * delta;
+
+        // Movimentação direta (bypass do controls.moveForward que depende de matrix)
+        const fwd = -velocity.z * delta;
+        const rht = -velocity.x * delta;
+        camera.position.x += camDir.x * fwd + camRight.x * rht;
+        camera.position.z += camDir.z * fwd + camRight.z * rht;
+
+        // ——— COLISÃO SEPARADA POR EIXO ———
+        const posDesejada = camera.position.clone();
+        const pSize = 0.6;
+
+        const proximas = wallBoxes.filter(w =>
+            Math.abs(w.x - posDesejada.x) < 16 && Math.abs(w.z - posDesejada.z) < 16
+        );
+
+        // Testar X
+        camera.position.set(posDesejada.x, camera.position.y, posAnterior.z);
+        const boxX = new THREE.Box3().setFromCenterAndSize(
+            new THREE.Vector3(camera.position.x, 2, camera.position.z),
+            new THREE.Vector3(pSize, WALL_HEIGHT, pSize)
+        );
+        for (const w of proximas) {
+            if (boxX.intersectsBox(w.box)) { camera.position.x = posAnterior.x; break; }
+        }
+
+        // Testar Z
+        camera.position.set(camera.position.x, camera.position.y, posDesejada.z);
+        const boxZ = new THREE.Box3().setFromCenterAndSize(
+            new THREE.Vector3(camera.position.x, 2, camera.position.z),
+            new THREE.Vector3(pSize, WALL_HEIGHT, pSize)
+        );
+        for (const w of proximas) {
+            if (boxZ.intersectsBox(w.box)) { camera.position.z = posAnterior.z; break; }
+        }
+
+        // Head bob
+        const andando = moveForward || moveBackward || moveLeft || moveRight;
+        camera.position.y = andando
+            ? 1.6 + Math.sin(time * 0.007) * 0.05
+            : 1.6 + Math.sin(time * 0.001) * 0.015;
+
+        // ——— HUD: CO2 ———
+        co2Nivel += delta * 0.0002;
+        document.getElementById('co2-display').innerText = co2Nivel.toFixed(4);
+
+        // ——— FLUIDO DE CARPETE ———
+        const hashFluido = Math.sin(camera.position.x * 0.5) * Math.cos(camera.position.z * 0.5);
+        if (hashFluido > 0.85) {
+            document.getElementById('alerta-fluido').style.display = 'block';
+            document.getElementById('vhs-overlay').style.opacity = '0.9';
+            if (gainNode) gainNode.gain.setValueAtTime(0.25, audioCtx.currentTime);
+            if (biquadFilter) biquadFilter.frequency.setValueAtTime(120, audioCtx.currentTime);
+        } else {
+            document.getElementById('alerta-fluido').style.display = 'none';
+            document.getElementById('vhs-overlay').style.opacity = document.getElementById('vhsSlider').value;
+            if (gainNode) gainNode.gain.setValueAtTime(0.07, audioCtx.currentTime);
+            if (biquadFilter) biquadFilter.frequency.setValueAtTime(350, audioCtx.currentTime);
+        }
+
+        // ——— PORTAS ESCURAS: PROXIMIDADE ———
+        let pertoDePortaEscura = false;
+        let menorDistPorta = 999;
+
+        for (const porta of portasEscuras) {
+            const dx = camera.position.x - porta.x;
+            const dz = camera.position.z - porta.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+
+            if (dist < 8) {
+                pertoDePortaEscura = true;
+                if (dist < menorDistPorta) menorDistPorta = dist;
+
+                // Pulso emissivo
+                const pulse = 0.3 + Math.sin(time * 0.003) * 0.25;
+                porta.mesh.material.emissive.setRGB(pulse * 0.18, pulse * 0.03, pulse * 0.03);
+            } else {
+                porta.mesh.material.emissive.setHex(0x0a0400);
+            }
+        }
+
+        if (pertoDePortaEscura && menorDistPorta < 3.5) {
+            promptPorta.style.display = 'block';
+            promptPorta.style.opacity = String(Math.min(1, (3.5 - menorDistPorta) / 2.5));
+        } else {
+            promptPorta.style.display = 'none';
+        }
+
+        // Áudio perto de porta escura
+        if (pertoDePortaEscura && menorDistPorta < 5 && oscillator && audioCtx) {
+            oscillator.frequency.setValueAtTime(35 + menorDistPorta * 5, audioCtx.currentTime);
+            if (biquadFilter) biquadFilter.frequency.setValueAtTime(180, audioCtx.currentTime);
+        }
+
+        // ——— ILUMINAÇÃO: POOL DE 15 LUZES ———
+        frameCount++;
+        if (frameCount % 10 === 0) {
+            // Ordenar luminárias por distância ao jogador
+            todasAsLuminarias.sort((a, b) => {
+                const dA = (a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2;
+                const dB = (b.x - camera.position.x) ** 2 + (b.z - camera.position.z) ** 2;
+                return dA - dB;
+            });
+
+            // Apagar luminárias distantes
+            for (let i = 15; i < todasAsLuminarias.length; i++) {
+                todasAsLuminarias[i].mesh.material.color.setHex(0x111111);
+            }
+
+            // Teleportar as 15 luzes reais pras mais próximas
+            for (let i = 0; i < 15 && i < todasAsLuminarias.length; i++) {
+                const lum = todasAsLuminarias[i];
+                const realLight = poolDeLuzesReais[i];
+                realLight.light.position.set(lum.x, 3.7, lum.z);
+                realLight.assignedPanel = lum;
+            }
+        }
+
+        // ——— EFEITOS DE LUZ (flickering, aura) ———
+        const perturbacao = pertoDePortaEscura ? 0.70 : 0.95;
+        let playerFritandoLuz = false;
+
+        for (let i = 0; i < poolDeLuzesReais.length; i++) {
+            const lObj = poolDeLuzesReais[i];
+            const lum = lObj.assignedPanel;
+            if (!lum) continue;
+
+            const dist = lObj.light.position.distanceTo(camera.position);
+
+            if (lum.quebrada) {
+                const pisca = Math.random() > 0.5;
+                lObj.light.intensity = pisca ? 0.0 : baseLightIntensity * 0.5;
+                lum.mesh.material.color.setHex(pisca ? 0x222222 : 0xffffff);
+            } else if (dist < 14 && Math.random() > perturbacao) {
+                playerFritandoLuz = true;
+                const apagar = Math.random() > 0.3;
+                lObj.light.intensity = apagar ? 0.0 : baseLightIntensity;
+                lum.mesh.material.color.setHex(apagar ? 0x222222 : 0xffffff);
+                if (oscillator && audioCtx) {
+                    oscillator.frequency.setValueAtTime(apagar ? 35 : 60, audioCtx.currentTime);
+                }
+            } else {
+                lObj.light.intensity = baseLightIntensity;
+                lum.mesh.material.color.setHex(0xffffff);
+            }
+        }
+
+        if (!playerFritandoLuz && !pertoDePortaEscura && oscillator && audioCtx && Math.random() > 0.9) {
+            oscillator.frequency.setValueAtTime(60, audioCtx.currentTime);
+        }
+    }
+
+    prevTime = time;
+    renderer.render(scene, camera);
+}
+
+// ══════════════════════════════════════════════════════════════
+// SEÇÃO 8 — INICIAR TUDO
+// ══════════════════════════════════════════════════════════════
+init3D();
+</script>
+</body>
+</html>
